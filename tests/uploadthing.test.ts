@@ -162,3 +162,60 @@ describe("byte ranges", () => {
     ).rejects.toThrow("ignored the requested byte range");
   });
 });
+
+describe("reading a file", () => {
+  const originalFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+  /* A store whose listing would fail the test: a read must not list. */
+  const readingStore = () => {
+    const signed: string[] = [];
+    const store = uploadThingBlobStore({
+      api: {
+        generateSignedURL: async (key: string) => {
+          signed.push(key);
+
+          return { ufsUrl: `https://app.ufs.sh/f/${key}` };
+        },
+        listFiles: async () => {
+          throw new Error("a read listed the whole account");
+        },
+      } as unknown as UploadThingClient,
+    });
+
+    return { signed, store };
+  };
+  const answer = (status: number, body = "bytes") => {
+    globalThis.fetch = Object.assign(
+      async () => new Response(status === 404 ? "missing" : body, { status }),
+      { preconnect: originalFetch.preconnect },
+    );
+  };
+
+  test("downloads through a signed URL without listing the account", async () => {
+    answer(200, "avatar");
+    const { signed, store } = readingStore();
+    expect(
+      new TextDecoder().decode(
+        (await store.get("avatars/one")) ?? new Uint8Array(),
+      ),
+    ).toBe("avatar");
+    expect(
+      await new Response(await store.getStream("avatars/one")).text(),
+    ).toBe("avatar");
+    expect(signed).toEqual(["avatars/one", "avatars/one"]);
+  });
+
+  test("a file the host doesn't have is null; any other failure is an error", async () => {
+    const { store } = readingStore();
+    answer(404);
+    expect(await store.get("avatars/gone")).toBeNull();
+    expect(await store.getStream("avatars/gone")).toBeNull();
+    answer(502);
+    await expect(store.get("avatars/one")).rejects.toThrow("download failed");
+    await expect(store.getStream("avatars/one")).rejects.toThrow(
+      "download failed",
+    );
+  });
+});

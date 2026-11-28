@@ -10,6 +10,7 @@ import {
 } from "./index";
 
 const DEFAULT_LIST_LIMIT = 500;
+const HTTP_NOT_FOUND = 404;
 const HTTP_PARTIAL_CONTENT = 206;
 
 type UploadThingFile = {
@@ -118,11 +119,15 @@ export const uploadThingBlobStore = (
         throw new BlobError("UploadThing deletion failed", "PROVIDER_ERROR");
     },
     description: options.label ?? "UploadThing",
+    /* A file is fetched through a signed URL, which UploadThing signs
+     * without an API call, and a 404 from its file host means there is no
+     * such file. Checking first meant listing the whole account's files on
+     * every read, slower with every file stored. */
     get: async (key) => {
       validateKey(key);
-      if (!(await head(key))) return null;
       const { ufsUrl } = await api.generateSignedURL(key);
       const response = await fetch(ufsUrl);
+      if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok)
         throw new BlobError("UploadThing download failed", "PROVIDER_ERROR");
 
@@ -130,7 +135,6 @@ export const uploadThingBlobStore = (
     },
     getStream: async (key, streamOptions) => {
       validateKey(key);
-      if (!(await head(key))) return null;
       const { ufsUrl } = await api.generateSignedURL(key);
       const range = streamOptions?.range;
       const response = await fetch(
@@ -139,6 +143,7 @@ export const uploadThingBlobStore = (
           ? { headers: { range: `bytes=${range.start}-${range.end}` } }
           : undefined,
       );
+      if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok || !response.body)
         throw new BlobError("UploadThing download failed", "PROVIDER_ERROR");
       if (range && response.status !== HTTP_PARTIAL_CONTENT)
