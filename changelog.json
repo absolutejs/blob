@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "License: production use depends on good standing under any commercial agreement with the Licensor, and the license gains a termination clause with a 30-day cure period"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.7.2"
+		},
+		{
+			"changes": [
+				{
 					"detail": "`uploadThingBlobStore`'s `get` and `getStream` checked that a file existed by listing the account's files, page by page, before every read, so each read got slower as the account grew and spent UploadThing API calls on every picture or attachment shown. A read now goes straight to the file through a signed URL, which UploadThing signs without an API call, and a 404 from its file host means there is no such file (null, as before). Any other failure still throws. `head` still lists, since it returns the file's size and date.",
 					"kind": "changed",
 					"summary": "UploadThing reads no longer list the whole account first",
