@@ -40,3 +40,44 @@ describe("manifest schemas are typebox 1.x", () => {
     });
   });
 });
+
+test("every storage recipe imports the advertised factory and matches its runtime SDK peers", async () => {
+  const pkg = await Bun.file(
+    new URL("../package.json", import.meta.url),
+  ).json();
+  const rules = pkg.absolutejs.doctorWiring.self;
+  const adapters = manifest.implements ?? [];
+  expect(adapters.map((i) => i.factory)).toEqual([
+    "localBlobStore",
+    "awsS3BlobStore",
+    "uploadThingBlobStore",
+  ]);
+  for (const impl of adapters) {
+    expect(
+      impl.wiring.imports.some(
+        (i) => i.from === impl.from && i.names.includes(impl.factory),
+      ),
+    ).toBe(true);
+    expect(impl.wiring.code.startsWith(impl.factory + "(")).toBe(true);
+    for (const peer of impl.requires?.peers ?? [])
+      expect(peer.range).toBe(pkg.peerDependencies[peer.name]);
+  }
+  const exportsByPath = new Map<string, object>([
+    ["./local", await import("../src/local")],
+    ["./s3", await import("../src/s3")],
+    ["./aws-s3", await import("../src/aws-s3")],
+    ["./uploadthing", await import("../src/uploadthing")],
+  ]);
+  expect(rules).toHaveLength(4);
+  for (const rule of rules) {
+    for (const helper of rule.peerHelpers ?? [])
+      expect(typeof Reflect.get(exportsByPath.get(rule.path)!, helper)).toBe(
+        "function",
+      );
+    expect(rule.slot).toBe("store");
+    expect(pkg.exports[rule.path]).toBeDefined();
+    expect(typeof Reflect.get(exportsByPath.get(rule.path)!, rule.name)).toBe(
+      "function",
+    );
+  }
+});

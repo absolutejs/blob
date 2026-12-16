@@ -4,7 +4,7 @@ Object storage substrate for AbsoluteJS. One `BlobStore` interface, multiple
 adapters, and bounded streaming for large artifacts.
 
 ```ts
-const store: BlobStore = /* localBlobStore(...) | s3BlobStore(...) */;
+const store: BlobStore = awsS3BlobStore({ bucket, client });
 await store.put('users/42/avatar.png', body, { contentType: 'image/png' });
 const bytes = await store.get('users/42/avatar.png');
 const url = await store.presign('users/42/avatar.png', { ttlSeconds: 900 });
@@ -20,8 +20,17 @@ const url = await store.presign('users/42/avatar.png', { ttlSeconds: 900 });
 | `@absolutejs/blob/uploadthing` | UploadThing server SDK with stable application-owned custom ids and signed reads                 |
 | `@absolutejs/blob/inspection`  | Provider-neutral inspection contract, bounded stored-object inspection, and ClamAV clamd adapter |
 
-Both implement the same `BlobStore` interface — swap providers with
-one constructor change.
+The four stores share the BlobStore interface. Local storage cannot presign
+URLs. UploadThing supports signed reads. Inspection works alongside a store.
+
+## Check storage configuration
+
+With Blob 0.8 and Doctor 0.14, run `absolute doctor --blob` or
+`bunx @absolutejs/doctor --blob` from the app. Doctor checks literal local
+roots and modes, S3 buckets and client arguments. The AWS factory needs all
+three AWS peers. A custom S3ClientLike needs none of them. UploadThing needs
+its SDK and falls back to UPLOADTHING_TOKEN when no token or API is supplied.
+Doctor skips unresolved values. It never tests credentials or bucket access.
 
 ## Private upload inspection
 
@@ -94,12 +103,12 @@ const aws = new S3Client({
 ```
 
 R2 is fully S3-compatible — the only thing that changes is the
-`endpoint`. Same wiring + `s3BlobStore` adapter.
+`endpoint`. Same wiring + `awsS3BlobStore` adapter.
 
 ### Backblaze B2, MinIO, Wasabi, Tigris
 
 All the same pattern. Point `endpoint` at the provider's URL,
-provide credentials, hand the client into `s3BlobStore`.
+provide credentials, hand the client into `awsS3BlobStore`.
 
 ## BlobStore interface
 

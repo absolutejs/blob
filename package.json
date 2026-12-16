@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/blob",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "Object storage substrate for AbsoluteJS. One BlobStore interface with bounded streaming local and S3-compatible adapters, plus official AWS SDK wiring for multipart object storage.",
   "repository": {
     "type": "git",
@@ -17,7 +17,56 @@
   "license": "BUSL-1.1",
   "author": "Alex Kahn",
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorWiring": {
+      "contract": 1,
+      "self": [
+        {
+          "path": "./local",
+          "name": "localBlobStore",
+          "slot": "store",
+          "strings": [
+            "root"
+          ]
+        },
+        {
+          "path": "./s3",
+          "name": "s3BlobStore",
+          "slot": "store",
+          "strings": [
+            "bucket"
+          ],
+          "clients": [
+            "client"
+          ]
+        },
+        {
+          "path": "./aws-s3",
+          "name": "awsS3BlobStore",
+          "peerHelpers": [
+            "awsS3Client"
+          ],
+          "slot": "store",
+          "strings": [
+            "bucket"
+          ],
+          "clients": [
+            "client"
+          ]
+        },
+        {
+          "path": "./uploadthing",
+          "name": "uploadThingBlobStore",
+          "slot": "store",
+          "envFallback": {
+            "UPLOADTHING_TOKEN": [
+              "api",
+              "token"
+            ]
+          }
+        }
+      ]
+    }
   },
   "exports": {
     ".": {

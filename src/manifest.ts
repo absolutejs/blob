@@ -17,7 +17,7 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
     accent: "#f59e0b",
     category: "storage",
     description:
-      "One `BlobStore` interface (put/get/getStream/head/delete/list/presign) with adapters for local disk and every S3-compatible service. Swapping providers is one constructor change.",
+      "One `BlobStore` interface for local disk, S3-compatible clients, the AWS SDK and UploadThing. Swapping providers is one constructor change.",
     docsUrl: "https://github.com/absolutejs/blob",
     name: "@absolutejs/blob",
     tagline: "Store and serve files — images, uploads, documents.",
@@ -28,7 +28,9 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
       factory: "localBlobStore",
       from: "@absolutejs/blob/local",
       settings: Type.Object({
+        mode: Type.Optional(Type.Integer({ minimum: 0 })),
         root: Type.String({
+          minLength: 1,
           default: "./var/blobs",
           description:
             "Folder on this machine where files are kept. Created if missing.",
@@ -45,8 +47,8 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
     }),
     {
       contract: "blob/store",
-      factory: "s3BlobStore",
-      from: "@absolutejs/blob/s3",
+      factory: "awsS3BlobStore",
+      from: "@absolutejs/blob/aws-s3",
       requires: {
         env: [
           {
@@ -63,23 +65,24 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
         peers: [
           {
             name: "@aws-sdk/client-s3",
-            range: "^3.0.0",
+            range: "^3.1087.0",
             reason: "S3 wire protocol client",
           },
           {
             name: "@aws-sdk/lib-storage",
-            range: "^3.0.0",
+            range: "^3.1087.0",
             reason: "Bounded multipart streaming uploads",
           },
           {
             name: "@aws-sdk/s3-request-presigner",
-            range: "^3.0.0",
+            range: "^3.1087.0",
             reason: "Direct-to-browser upload/download URLs",
           },
         ],
       },
       settings: Type.Object({
         bucket: Type.String({
+          minLength: 1,
           description: "The bucket files are stored in.",
           title: "Bucket name",
         }),
@@ -127,6 +130,42 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
         ],
       },
     },
+    {
+      contract: "blob/store",
+      factory: "uploadThingBlobStore",
+      from: "@absolutejs/blob/uploadthing",
+      title: "UploadThing (signed reads)",
+      requires: {
+        env: [
+          {
+            key: "UPLOADTHING_TOKEN",
+            description: "Server token for the default UploadThing client",
+            secret: true,
+          },
+        ],
+        peers: [
+          {
+            name: "uploadthing",
+            range: "^7.7.4",
+            reason: "UploadThing server SDK",
+          },
+        ],
+      },
+      settings: Type.Object({
+        acl: Type.Optional(
+          Type.Union([Type.Literal("private"), Type.Literal("public-read")]),
+        ),
+      }),
+      wiring: {
+        code: "uploadThingBlobStore(${settings})",
+        imports: [
+          {
+            from: "@absolutejs/blob/uploadthing",
+            names: ["uploadThingBlobStore"],
+          },
+        ],
+      },
+    },
   ],
   settings: Type.Object({}),
   slots: {
@@ -134,7 +173,12 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
       configPath: "$self",
       contract: "blob/store",
       description: "Where your files live",
-      known: ["@absolutejs/blob#local", "@absolutejs/blob#s3"],
+      known: [
+        "@absolutejs/blob#local",
+        "@absolutejs/blob#s3",
+        "@absolutejs/blob#aws-s3",
+        "@absolutejs/blob#uploadthing",
+      ],
       required: true,
     },
   },
