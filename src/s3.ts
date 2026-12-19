@@ -28,6 +28,7 @@ import {
   type PresignOptions,
   type PutOptions,
 } from "./index";
+import { watchBlobStore } from "./healthLog";
 
 // =============================================================================
 // Narrow S3 client interface — what we need from the underlying SDK
@@ -216,6 +217,10 @@ const isNotFoundError = (error: unknown): boolean => {
     Code?: string;
     $metadata?: { httpStatusCode?: number };
   };
+  // A missing bucket is also a 404, but nothing in it was ever looked up:
+  // "no such file" would be a lie, and so would "deleted".
+  if (errorObj.name === "NoSuchBucket" || errorObj.Code === "NoSuchBucket")
+    return false;
   if (errorObj.name === "NoSuchKey" || errorObj.name === "NotFound")
     return true;
   if (errorObj.Code === "NoSuchKey" || errorObj.Code === "NotFound")
@@ -398,14 +403,17 @@ export const s3BlobStore = (options: S3BlobStoreOptions): BlobStore => {
 
   const description = label;
   void BlobError; // re-exported via root; suppress unused-import warning
-  return {
-    delete: delete_,
-    description,
-    get,
-    getStream,
-    head,
-    list,
-    presign,
-    put,
-  };
+  return watchBlobStore(
+    {
+      delete: delete_,
+      description,
+      get,
+      getStream,
+      head,
+      list,
+      presign,
+      put,
+    },
+    "S3",
+  );
 };

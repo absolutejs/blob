@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/blob",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Object storage substrate for AbsoluteJS. One BlobStore interface with bounded streaming local and S3-compatible adapters, plus official AWS SDK wiring for multipart object storage.",
   "repository": {
     "type": "git",
@@ -104,7 +104,12 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./health": {
+      "types": "./dist/health.d.ts",
+      "import": "./dist/health.js",
+      "default": "./dist/health.js"
+    }
   },
   "publishConfig": {
     "access": "public"
@@ -116,7 +121,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/local.ts src/s3.ts src/aws-s3.ts src/uploadthing.ts src/inspection.ts src/manifest.ts --outdir dist --root src --sourcemap --target=bun --external @aws-sdk/client-s3 --external @aws-sdk/lib-storage --external @aws-sdk/s3-request-presigner --external uploadthing && tsc --project tsconfig.build.json && absolute-manifest emit",
+    "build": "rm -rf dist && bun build src/index.ts src/local.ts src/s3.ts src/aws-s3.ts src/uploadthing.ts src/inspection.ts src/manifest.ts src/health.ts --outdir dist --root src --sourcemap --target=bun --external @aws-sdk/client-s3 --external @aws-sdk/lib-storage --external @aws-sdk/s3-request-presigner --external uploadthing && tsc --project tsconfig.build.json && absolute-manifest emit",
     "test": "bun test tests/",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"./**/*.{ts,json,md}\"",
@@ -134,12 +139,16 @@
     "minio"
   ],
   "peerDependencies": {
+    "@absolutejs/health": ">=0.6.0 <0.7.0",
     "@aws-sdk/client-s3": "^3.1087.0",
     "@aws-sdk/lib-storage": "^3.1087.0",
     "@aws-sdk/s3-request-presigner": "^3.1087.0",
     "uploadthing": "^7.7.4"
   },
   "peerDependenciesMeta": {
+    "@absolutejs/health": {
+      "optional": true
+    },
     "@aws-sdk/client-s3": {
       "optional": true
     },
@@ -155,6 +164,7 @@
   },
   "devDependencies": {
     "@absolutejs/changelog": "^0.9.1",
+    "@absolutejs/health": "0.6.0",
     "@aws-sdk/client-s3": "3.1095.0",
     "@aws-sdk/lib-storage": "3.1095.0",
     "@aws-sdk/s3-request-presigner": "3.1095.0",

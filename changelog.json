@@ -5,6 +5,27 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Health checks for file storage at @absolutejs/blob/health: uploads, downloads, deletes, local disk space, malware scanning and how old the scanner's signatures are. Every store and scanner records as it runs.",
+					"symbols": [
+						"createBlobHealthChecks",
+						"watchBlobStore"
+					]
+				},
+				{
+					"kind": "fixed",
+					"summary": "A missing S3 bucket throws instead of reading as a missing file, and deleting from one no longer reads as done.",
+					"symbols": [
+						"s3BlobStore"
+					]
+				}
+			],
+			"date": "2026-12-19",
+			"version": "0.9.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "changed",
 					"summary": "Name the AWS SDK factory correctly and declare UploadThing and Doctor storage bindings.",
 					"symbols": [

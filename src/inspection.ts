@@ -1,5 +1,11 @@
 import { assertBoundedZip, isZip } from "./archivePolicy";
 import { createConnection, type Socket } from "node:net";
+import {
+  claimBlobRecorder,
+  recordBlobFailure,
+  recordBlobSuccess,
+  watchScanStep,
+} from "./healthLog";
 import type { BlobStore } from "./index";
 
 const DEFAULT_MAX_BYTES = 25 * 1024 * 1024;
@@ -103,6 +109,39 @@ export type ClamdInspectorOptions = {
   timeoutMs?: number;
 };
 
+/* What the file or its owner did; the scanner never got a fair chance. */
+const NOT_THE_SCANNER = new Set([
+  "Inspection cancelled",
+  "Upload ended before its declared size",
+  "Upload exceeds the declared byte limit",
+]);
+
+/** The same inspector, with each scan's outcome recorded once. */
+const watchInspector = (inspector: BlobInspector): BlobInspector => {
+  if (!claimBlobRecorder(inspector)) return inspector;
+  const watched: BlobInspector = {
+    description: inspector.description,
+    inspect: async (input) => {
+      try {
+        const result = await inspector.inspect(input);
+        if (result.verdict !== "unavailable")
+          recordBlobSuccess("scans", "scanner");
+        else if (!NOT_THE_SCANNER.has(result.details ?? ""))
+          recordBlobFailure("scans", "scanner", "error");
+
+        return result;
+      } catch (error) {
+        if (!(error instanceof BlobInspectionError))
+          recordBlobFailure("scans", "scanner", "error");
+        throw error;
+      }
+    },
+  };
+  claimBlobRecorder(watched);
+
+  return watched;
+};
+
 export const createClamdBlobInspector = (
   options: ClamdInspectorOptions,
 ): BlobInspector => {
@@ -115,7 +154,7 @@ export const createClamdBlobInspector = (
     (options.timeoutMs ?? DEFAULT_TIMEOUT_MS) <= 0
   )
     throw new TypeError("Invalid ClamAV connection options");
-  return {
+  return watchInspector({
     description: `ClamAV clamd at ${options.host}:${options.port ?? 3310}`,
     inspect: async (input) => {
       const maxBytes = Math.min(
@@ -286,7 +325,7 @@ export const createClamdBlobInspector = (
         });
       });
     },
-  };
+  });
 };
 
 export type BlobInspectionJob = { resourceId: string; revision: string };
@@ -303,22 +342,23 @@ export class BlobInspectionUnavailableError extends Error {
 }
 /** Queue-compatible processor. The host loads and commits by immutable revision;
  * commit must compare that revision inside its resource transaction. */
-export const createBlobInspectionProcessor =
-  (options: {
-    store: BlobStore;
-    inspector: BlobInspector;
-    load: (job: BlobInspectionJob) => Promise<BlobInspectionTarget | null>;
-    commit: (
-      job: BlobInspectionJob,
-      result: BlobInspectionResult,
-    ) => Promise<void>;
-  }) =>
-  async (job: BlobInspectionJob, signal?: AbortSignal) => {
-    const target = await options.load(job);
+export const createBlobInspectionProcessor = (options: {
+  store: BlobStore;
+  inspector: BlobInspector;
+  load: (job: BlobInspectionJob) => Promise<BlobInspectionTarget | null>;
+  commit: (
+    job: BlobInspectionJob,
+    result: BlobInspectionResult,
+  ) => Promise<void>;
+}) => {
+  const inspector = watchInspector(options.inspector);
+
+  return async (job: BlobInspectionJob, signal?: AbortSignal) => {
+    const target = await watchScanStep("load", () => options.load(job));
     if (!target) return;
     let result: BlobInspectionResult;
     try {
-      result = await inspectStoredBlob(options.store, options.inspector, {
+      result = await inspectStoredBlob(options.store, inspector, {
         ...target,
         signal,
       });
@@ -335,7 +375,8 @@ export const createBlobInspectionProcessor =
         verdict: "unavailable",
         details: "Inspection cancelled",
       };
-    await options.commit(job, result);
+    await watchScanStep("commit", () => options.commit(job, result));
     if (result.verdict === "unavailable")
       throw new BlobInspectionUnavailableError();
   };
+};
