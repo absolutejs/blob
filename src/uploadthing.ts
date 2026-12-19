@@ -8,6 +8,7 @@ import {
   type ListOptions,
   type PutOptions,
 } from "./index";
+import { watchBlobStore } from "./healthLog";
 
 const DEFAULT_LIST_LIMIT = 500;
 const HTTP_NOT_FOUND = 404;
@@ -111,7 +112,7 @@ export const uploadThingBlobStore = (
     return null;
   };
 
-  return {
+  const store: BlobStore = {
     delete: async (key) => {
       validateKey(key);
       const result = await api.deleteFiles(key, { keyType: "customId" });
@@ -129,7 +130,9 @@ export const uploadThingBlobStore = (
       const response = await fetch(ufsUrl);
       if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok)
-        throw new BlobError("UploadThing download failed", "PROVIDER_ERROR");
+        throw new BlobError("UploadThing download failed", "PROVIDER_ERROR", {
+          cause: { status: response.status },
+        });
 
       return new Uint8Array(await response.arrayBuffer());
     },
@@ -145,7 +148,9 @@ export const uploadThingBlobStore = (
       );
       if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok || !response.body)
-        throw new BlobError("UploadThing download failed", "PROVIDER_ERROR");
+        throw new BlobError("UploadThing download failed", "PROVIDER_ERROR", {
+          cause: { status: response.status },
+        });
       if (range && response.status !== HTTP_PARTIAL_CONTENT)
         throw new BlobError(
           "UploadThing ignored the requested byte range",
@@ -202,6 +207,7 @@ export const uploadThingBlobStore = (
         throw new BlobError(
           result.error?.message ?? "UploadThing upload failed",
           "PROVIDER_ERROR",
+          { cause: result.error },
         );
 
       return {
@@ -212,4 +218,6 @@ export const uploadThingBlobStore = (
       };
     },
   };
+
+  return watchBlobStore(store, "UploadThing");
 };

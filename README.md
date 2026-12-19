@@ -5,9 +5,9 @@ adapters, and bounded streaming for large artifacts.
 
 ```ts
 const store: BlobStore = awsS3BlobStore({ bucket, client });
-await store.put('users/42/avatar.png', body, { contentType: 'image/png' });
-const bytes = await store.get('users/42/avatar.png');
-const url = await store.presign('users/42/avatar.png', { ttlSeconds: 900 });
+await store.put("users/42/avatar.png", body, { contentType: "image/png" });
+const bytes = await store.get("users/42/avatar.png");
+const url = await store.presign("users/42/avatar.png", { ttlSeconds: 900 });
 ```
 
 ## Adapters
@@ -154,6 +154,42 @@ validateKey("with\0nul"); // BlobError('INVALID_KEY')
 Adapters call `validateKey()` on every operation. Leading slashes,
 NUL bytes, and `.` / `..` path segments throw `BlobError('INVALID_KEY')`
 — closes the path-traversal class of bugs at the substrate level.
+
+## Health checks
+
+`@absolutejs/blob/health` gives [`@absolutejs/health`](https://github.com/absolutejs/health)
+checks for file storage, described so a status page can import them:
+
+```ts
+import { createBlobHealthChecks } from "@absolutejs/blob/health";
+import { createHealthChecker } from "@absolutejs/health";
+
+const health = createHealthChecker({
+  checks: createBlobHealthChecks({
+    clamd: { host: "clamav.internal" },
+    group: "Files",
+  }),
+});
+```
+
+| Check             | Audience | Warns                                           | Fails                                                                                                  |
+| ----------------- | -------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `blob_writes`     | public   | an upload failed                                | three in a row, or at once on refused credentials, a missing bucket, no room or a read-only disk       |
+| `blob_reads`      | public   | a read failed, or is unanswered for a minute    | the same, downloads that break off included; "access denied" alone only warns (S3 says it for no file) |
+| `blob_deletes`    | team     | a delete failed                                 | the same                                                                                               |
+| `blob_disk`       | team     | under 10% and 10 GB free for `localBlobStore`   | under 2% and 1 GB free                                                                                 |
+| `blob_scans`      | team     | a malware scan failed                           | three in a row: the scanner is unreachable, or jobs can't be loaded or verdicts saved                  |
+| `blob_signatures` | team     | signatures 3 days old, or the scanner is silent | 14 days old. Only with the `clamd` option; leave it out if the scanner runs on demand                  |
+
+Every store and scanner from this package records as it runs, so there is nothing
+to wire; wrap a store of your own in `watchBlobStore(store, "My store")`. Each
+store and operation is judged by itself. Quiet is never broken, a missing file is
+an answer, and what an uploader does (hanging up, sending too much, a bad key)
+never counts. Messages never hold keys, file names, buckets or provider error text.
+
+Change a threshold with `windowMs`, `failAfter`, `stuckAfterMs` and `graceMs`, leave
+checks out with `exclude`, and reword one or change its impact with `describe`.
+The log is per process: each instance reports what it saw itself.
 
 ## License
 

@@ -46,6 +46,7 @@ import {
   type ListResult,
   type PutOptions,
 } from "./index";
+import { recordLocalBlobRoot, watchBlobStore } from "./healthLog";
 
 export type LocalBlobStoreOptions = {
   /** Root directory blobs are stored under. Created if missing. */
@@ -125,6 +126,7 @@ const collectBlobObject = async (
 export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
   const mode = options.mode ?? 0o600;
   let rootEnsured = false;
+  recordLocalBlobRoot(options.root);
 
   const ensureRoot = async (): Promise<void> => {
     if (rootEnsured) return;
@@ -347,14 +349,17 @@ export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
   };
   void close;
 
-  return {
-    delete: delete_,
-    description: `local blob store at ${options.root}`,
-    get,
-    getStream,
-    head,
-    list,
-    presign,
-    put,
-  };
+  return watchBlobStore(
+    {
+      delete: delete_,
+      description: `local blob store at ${options.root}`,
+      get,
+      getStream,
+      head,
+      list,
+      presign,
+      put,
+    },
+    "local",
+  );
 };
