@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"detail": "The optional `@absolutejs/health` peer now accepts 0.7 (`>=0.6.0 <0.8.0`), so apps on the current health release no longer get a peer warning. The health checks are tested against 0.7.0.",
+					"kind": "changed",
+					"summary": "Works with @absolutejs/health 0.7"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.9.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Health checks for file storage at @absolutejs/blob/health: uploads, downloads, deletes, local disk space, malware scanning and how old the scanner's signatures are. Every store and scanner records as it runs.",
 					"symbols": [
