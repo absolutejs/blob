@@ -3,8 +3,21 @@
 Object storage substrate for AbsoluteJS. One `BlobStore` interface, multiple
 adapters, and bounded streaming for large artifacts.
 
+## Managed access and 0.10 cutover
+
+Import `managedBlobStore`, `postgresCatalog`, `catalogDDL` and `reviewInventory` from `@absolutejs/blob/managed`. Only trusted server infrastructure should hold the underlying store or invoke its tools. Use `access: "fixture"` only in isolated tests. Neither mode authenticates callers.
+
+1. Stop legacy writers and freeze the full inventory, including hidden versions, multipart remnants and failed jobs. Hash each independent inventory record with SHA-256. Pass those references and reviewed classifications to `reviewInventory`. Confirm completeness separately. Preserve unverifiable bytes in a restricted quarantine, account for their cost outside the new limits, and restart interrupted uploads with fresh IDs.
+2. Install `catalogDDL` using Bun SQL. Supply `catalog: postgresCatalog(db)`, a private store with an exclusive physical prefix, and a stable `backend` identifier bound by the host to that bucket or directory. Resolve tenant, project, environment and actor from a verified live session in `identity`. Implement `authorize` for every action, including privileged inventory, audit and cleanup. Do not accept scope or review assertions directly from clients.
+3. Call `open` once per tenant after independent verification of inventory digest, quarantine and review. Supply tenant and uniform per-project limits for bytes, objects and concurrent uploads. Restrict access during copying. For verified rows, call `put({id,key,revision:0,size,sha256},body)` with a fresh operation ID and independent size and digest. Check the complete new list and reconcile before enabling users. Raw keys never become managed versions directly.
+4. Use the returned revision for subsequent writes or removal, including tombstone revisions. Read using the exact version. A retry can return the current result only while that operation remains active. Physical keys are unique per version. Writes stream in 8 MiB segments up to 64 GiB and verify each by readback. The AWS adapter uses native multipart for large streams. Custom adapters must supply equivalent guarantees. UploadThing stores bounded segments. Keep catalog access private and protect provider credentials.
+5. Persist the result of `pin(id)` and use `read(key,version,id)` for backups. Implement `verify` from independent evidence. Require a matching full restore drill for release, or audited abandonment with stopped workers. For interrupted writers or cleaners use `usage().pending` after awaiting usage, establish quiescence and review the exact claim before `stop`. Only then run `cleanup`. Require exact backend removal proof for each part including object versions and incomplete multipart data. A delete marker or missing list entry is insufficient. Failed verification keeps capacity reserved.
+6. Use `reconcile` to compare known objects against storage. A separate backend inventory must detect orphan data. Reservations cover logical byte lengths for all retained versions including pending and pinned versions. Account separately for overhead, provider versions and billing. The reference catalog serializes and rewrites one JSON document per tenant. Use a normalized transactional implementation at high volume. Host checks must be bounded and must not reenter the same tenant transaction.
+
+## Trusted infrastructure examples
+
 ```ts
-const store: BlobStore = awsS3BlobStore({ bucket, client });
+const store: BlobStore = awsS3BlobStore({ access: "infrastructure", bucket, client });
 await store.put("users/42/avatar.png", body, { contentType: "image/png" });
 const bytes = await store.get("users/42/avatar.png");
 const url = await store.presign("users/42/avatar.png", { ttlSeconds: 900 });
@@ -25,7 +38,7 @@ URLs. UploadThing supports signed reads. Inspection works alongside a store.
 
 ## Check storage configuration
 
-With Blob 0.8 and Doctor 0.14, run `absolute doctor --blob` or
+With Blob 0.10 and Doctor 0.110, run `absolute doctor --blob` or
 `bunx @absolutejs/doctor --blob` from the app. Doctor checks literal local
 roots and modes, S3 buckets and client arguments. The AWS factory needs all
 three AWS peers. A custom S3ClientLike needs none of them. UploadThing needs
@@ -63,7 +76,7 @@ owns byte transport and normalized inspection.
 ```ts
 import { localBlobStore } from "@absolutejs/blob/local";
 
-const blobs = localBlobStore({ root: "./var/blobs" });
+const blobs = localBlobStore({ access: "infrastructure", root: "./var/blobs" });
 await blobs.put("uploads/file.pdf", body);
 ```
 
@@ -84,7 +97,7 @@ import { awsS3BlobStore } from "@absolutejs/blob/aws-s3";
 
 const aws = new S3Client({ region: "us-east-1" });
 
-const blobs = awsS3BlobStore({ bucket: "my-bucket", client: aws });
+const blobs = awsS3BlobStore({ access: "infrastructure", bucket: "my-bucket", client: aws });
 ```
 
 `awsS3BlobStore` uses the official SDK command clients and
@@ -196,7 +209,7 @@ The log is per process: each instance reports what it saw itself.
 BSL-1.1 with named carveout against hosted object-storage services.
 Change date: 2030-05-31 (Apache 2.0).
 
-For private UploadThing storage, construct `uploadThingBlobStore({token, acl: "private"})`
+For private UploadThing storage, construct `uploadThingBlobStore({ access: "infrastructure",token, acl: "private"})`
 and enable ACL overrides in the UploadThing app settings. The adapter explicitly
 requests private uploads, enforces `maxBytes` while reading streams, and rejects
 provider deletion failures so durable cleanup can retry. Application authorization

@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/blob",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Object storage substrate for AbsoluteJS. One BlobStore interface with bounded streaming local and S3-compatible adapters, plus official AWS SDK wiring for multipart object storage.",
   "repository": {
     "type": "git",
@@ -27,7 +27,13 @@
           "slot": "store",
           "strings": [
             "root"
-          ]
+          ],
+          "choices": {
+            "access": [
+              "infrastructure",
+              "fixture"
+            ]
+          }
         },
         {
           "path": "./s3",
@@ -38,7 +44,13 @@
           ],
           "clients": [
             "client"
-          ]
+          ],
+          "choices": {
+            "access": [
+              "infrastructure",
+              "fixture"
+            ]
+          }
         },
         {
           "path": "./aws-s3",
@@ -52,7 +64,13 @@
           ],
           "clients": [
             "client"
-          ]
+          ],
+          "choices": {
+            "access": [
+              "infrastructure",
+              "fixture"
+            ]
+          }
         },
         {
           "path": "./uploadthing",
@@ -63,7 +81,30 @@
               "api",
               "token"
             ]
+          },
+          "choices": {
+            "access": [
+              "infrastructure",
+              "fixture"
+            ]
           }
+        },
+        {
+          "path": "./managed",
+          "name": "managedBlobStore",
+          "slot": "store",
+          "strings": [
+            "backend"
+          ],
+          "clients": [
+            "store",
+            "catalog"
+          ],
+          "callbacks": [
+            "identity",
+            "authorize",
+            "verify"
+          ]
         }
       ]
     }
@@ -109,6 +150,11 @@
       "types": "./dist/health.d.ts",
       "import": "./dist/health.js",
       "default": "./dist/health.js"
+    },
+    "./managed": {
+      "types": "./dist/managed.d.ts",
+      "import": "./dist/managed.js",
+      "default": "./dist/managed.js"
     }
   },
   "publishConfig": {
@@ -121,7 +167,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/local.ts src/s3.ts src/aws-s3.ts src/uploadthing.ts src/inspection.ts src/manifest.ts src/health.ts --outdir dist --root src --sourcemap --target=bun --external @aws-sdk/client-s3 --external @aws-sdk/lib-storage --external @aws-sdk/s3-request-presigner --external uploadthing && tsc --project tsconfig.build.json && absolute-manifest emit",
+    "build": "rm -rf dist && bun build src/index.ts src/managed.ts src/local.ts src/s3.ts src/aws-s3.ts src/uploadthing.ts src/inspection.ts src/manifest.ts src/health.ts --outdir dist --root src --sourcemap --target=bun --external @aws-sdk/client-s3 --external @aws-sdk/lib-storage --external @aws-sdk/s3-request-presigner --external uploadthing && tsc --project tsconfig.build.json && absolute-manifest emit",
     "test": "bun test tests/",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"./**/*.{ts,json,md}\"",

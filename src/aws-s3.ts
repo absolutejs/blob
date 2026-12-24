@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Readable, Transform } from "node:stream";
+import { Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { s3BlobStore, type S3ClientLike, type S3PutInput } from "./s3";
 
@@ -25,19 +25,16 @@ const putInput = (
     Body:
       input.Body instanceof ReadableStream
         ? Readable.fromWeb(
-            input.Body as unknown as NodeReadableStream<Uint8Array>,
-          ).pipe(
-            new Transform({
-              transform(chunk: Buffer, _encoding, callback) {
-                bytes += chunk.byteLength;
-                if (maxBytes !== undefined && bytes > maxBytes) {
-                  callback(new Error(`blob exceeds ${maxBytes} bytes`));
-
-                  return;
-                }
-                callback(null, chunk);
-              },
-            }),
+            input.Body.pipeThrough(
+              new TransformStream<Uint8Array, Uint8Array>({
+                transform(chunk, c) {
+                  bytes += chunk.length;
+                  if (maxBytes !== undefined && bytes > maxBytes)
+                    throw Error("blob exceeds " + maxBytes + " bytes");
+                  c.enqueue(chunk);
+                },
+              }),
+            ) as unknown as NodeReadableStream<Uint8Array>,
           )
         : input.Body,
     Bucket: input.Bucket,
@@ -58,6 +55,7 @@ export const awsS3Client = (client: S3Client): S3ClientLike => ({
     const body = output.Body;
 
     return {
+      ContentRange: output.ContentRange,
       ...(body ? { Body: body.transformToWebStream() } : {}),
       ...(output.ContentLength === undefined
         ? {}
@@ -137,11 +135,13 @@ export const awsS3Client = (client: S3Client): S3ClientLike => ({
 });
 
 export const awsS3BlobStore = (options: {
+  access: "infrastructure" | "fixture";
   bucket: string;
   client: S3Client;
   label?: string;
 }) =>
   s3BlobStore({
+    access: options.access,
     bucket: options.bucket,
     client: awsS3Client(options.client),
     ...(options.label ? { label: options.label } : {}),

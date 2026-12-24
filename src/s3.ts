@@ -1,3 +1,4 @@
+import { requireRaw, checkedRange } from "./raw";
 /**
  * @absolutejs/blob/s3 — S3-compatible adapter implementing
  * {@link BlobStore}.
@@ -54,6 +55,7 @@ export type S3GetInput = {
 };
 
 export type S3GetOutput = {
+  ContentRange?: string;
   Body?: ReadableStream<Uint8Array> | Uint8Array | string | null;
   ContentType?: string;
   ContentLength?: number;
@@ -127,6 +129,7 @@ export type S3ClientLike = {
 // =============================================================================
 
 export type S3BlobStoreOptions = {
+  access: "infrastructure" | "fixture";
   client: S3ClientLike;
   /** S3 bucket name (or R2 / B2 / MinIO equivalent). */
   bucket: string;
@@ -230,6 +233,7 @@ const isNotFoundError = (error: unknown): boolean => {
 };
 
 export const s3BlobStore = (options: S3BlobStoreOptions): BlobStore => {
+  requireRaw(options.access);
   const { client, bucket } = options;
   const label = options.label ?? `s3 bucket "${bucket}"`;
 
@@ -252,6 +256,11 @@ export const s3BlobStore = (options: S3BlobStoreOptions): BlobStore => {
       const counter = new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
           size += chunk.byteLength;
+          if (maxBytes !== undefined && size > maxBytes)
+            throw new BlobError(
+              "blob exceeds " + maxBytes + " bytes",
+              "PROVIDER_ERROR",
+            );
           controller.enqueue(chunk);
         },
       });
@@ -322,7 +331,9 @@ export const s3BlobStore = (options: S3BlobStoreOptions): BlobStore => {
         ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
       });
       if (out === null) return null;
-      return streamFromGetBody(out.Body);
+      const stream = streamFromGetBody(out.Body);
+      if (!stream) throw new BlobError("Missing S3 body", "PROVIDER_ERROR");
+      return range ? checkedRange(stream, range, out.ContentRange) : stream;
     } catch (error) {
       if (isNotFoundError(error)) return null;
       throw error;

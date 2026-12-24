@@ -99,7 +99,7 @@ describe("localBlobStore", () => {
 
   beforeAll(async () => {
     tmpDir = await mkdtemp(join(tmpdir(), "absblob-"));
-    store = localBlobStore({ root: tmpDir });
+    store = localBlobStore({ access: "fixture", root: tmpDir });
   });
   afterAll(async () => {
     await rm(tmpDir, { force: true, recursive: true });
@@ -451,12 +451,16 @@ describe("s3BlobStore", () => {
   test("getStream asks the provider for the range", async () => {
     const inputs: { Range?: string }[] = [];
     const store = s3BlobStore({
+      access: "fixture",
       bucket: "test",
       client: {
         getObject: async (input: { Range?: string }) => {
           inputs.push(input);
 
-          return { Body: new Blob(["part"]).stream() };
+          return {
+            Body: new Blob(["123456"]).stream(),
+            ContentRange: "bytes 4-9/10",
+          };
         },
       } as unknown as Parameters<typeof s3BlobStore>[0]["client"],
     });
@@ -469,7 +473,7 @@ describe("s3BlobStore", () => {
 
   test("put + get round-trips bytes", async () => {
     const { client, state } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     await store.put("greet.txt", "hello");
     const stored = state();
     expect(new TextDecoder().decode(stored["greet.txt"]!.body)).toBe("hello");
@@ -479,7 +483,7 @@ describe("s3BlobStore", () => {
 
   test("streams segmented uploads and reports their exact size", async () => {
     const { client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     const source = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode("streamed "));
@@ -496,7 +500,7 @@ describe("s3BlobStore", () => {
 
   test("aborts an oversized S3 stream before it is retained", async () => {
     const { client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     await expect(
       store.put("oversized.bin", new Blob(["too large"]).stream(), {
         maxBytes: 4,
@@ -507,7 +511,7 @@ describe("s3BlobStore", () => {
 
   test("forwards and honors an upload abort signal", async () => {
     const { client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     const controller = new AbortController();
     controller.abort(new DOMException("timed out", "TimeoutError"));
 
@@ -521,7 +525,7 @@ describe("s3BlobStore", () => {
 
   test("put forwards contentType + metadata + cacheControl", async () => {
     const { calls, client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     await store.put("user.json", "{}", {
       cacheControl: "public, max-age=60",
       contentType: "application/json",
@@ -541,7 +545,7 @@ describe("s3BlobStore", () => {
 
   test("get returns null for missing keys (provider returns null)", async () => {
     const { client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     expect(await store.get("absent")).toBeNull();
   });
 
@@ -559,7 +563,11 @@ describe("s3BlobStore", () => {
       presignPutObject: async () => "",
       putObject: async () => ({}),
     };
-    const store = s3BlobStore({ bucket: "test", client: throwingClient });
+    const store = s3BlobStore({
+      access: "fixture",
+      bucket: "test",
+      client: throwingClient,
+    });
     expect(await store.get("any")).toBeNull();
   });
 
@@ -579,7 +587,11 @@ describe("s3BlobStore", () => {
       presignPutObject: async () => "",
       putObject: async () => ({}),
     };
-    const store = s3BlobStore({ bucket: "test", client: throwingClient });
+    const store = s3BlobStore({
+      access: "fixture",
+      bucket: "test",
+      client: throwingClient,
+    });
     expect(await store.get("any")).toBeNull();
   });
 
@@ -594,7 +606,7 @@ describe("s3BlobStore", () => {
         },
       },
     });
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     const head = await store.head("a.txt");
     expect(head?.size).toBe(3);
     expect(head?.contentType).toBe("text/plain");
@@ -617,7 +629,11 @@ describe("s3BlobStore", () => {
       presignPutObject: async () => "",
       putObject: async () => ({}),
     };
-    const store = s3BlobStore({ bucket: "test", client: throwingClient });
+    const store = s3BlobStore({
+      access: "fixture",
+      bucket: "test",
+      client: throwingClient,
+    });
     await expect(store.delete("any")).resolves.toBeUndefined();
   });
 
@@ -627,7 +643,7 @@ describe("s3BlobStore", () => {
       "b.txt": { body: new Uint8Array(2) },
       "c.txt": { body: new Uint8Array(3) },
     });
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     const result = await store.list({ limit: 2 });
     expect(result.objects).toHaveLength(2);
     expect(result.truncated).toBe(true);
@@ -638,14 +654,14 @@ describe("s3BlobStore", () => {
 
   test("presign get builds a URL with the expected TTL", async () => {
     const { client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     const url = await store.presign("avatar.png", { ttlSeconds: 900 });
     expect(url).toContain("X-Amz-Expires=900");
   });
 
   test("presign put includes contentType", async () => {
     const { calls, client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     await store.presign("upload.png", {
       contentType: "image/png",
       operation: "put",
@@ -657,7 +673,7 @@ describe("s3BlobStore", () => {
 
   test("presign default operation is get", async () => {
     const { calls, client } = makeMockS3Client();
-    const store = s3BlobStore({ bucket: "test", client });
+    const store = s3BlobStore({ access: "fixture", bucket: "test", client });
     await store.presign("a.txt");
     expect(calls.some((c) => c.op === "presign-get")).toBe(true);
   });
@@ -671,9 +687,9 @@ describe("cross-adapter interchangeability", () => {
   test("a function typed against BlobStore accepts both local + S3", async () => {
     const localTmp = await mkdtemp(join(tmpdir(), "absblob-iface-"));
     try {
-      const local = localBlobStore({ root: localTmp });
+      const local = localBlobStore({ access: "fixture", root: localTmp });
       const { client } = makeMockS3Client();
-      const s3 = s3BlobStore({ bucket: "test", client });
+      const s3 = s3BlobStore({ access: "fixture", bucket: "test", client });
 
       const roundTrip = async (
         store: { put: BlobBody | undefined } & typeof local,

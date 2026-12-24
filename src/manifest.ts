@@ -17,13 +17,13 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
     accent: "#f59e0b",
     category: "storage",
     description:
-      "One `BlobStore` interface for local disk, S3-compatible clients, the AWS SDK and UploadThing. Swapping providers is one constructor change.",
+      "Trusted infrastructure only. For tenant access use managedBlobStore with a durable catalog. Never expose raw tools or credentials to applications.",
     docsUrl: "https://github.com/absolutejs/blob",
     name: "@absolutejs/blob",
     tagline: "Store and serve files — images, uploads, documents.",
   },
   implements: [
-    defineImplementation<LocalBlobStoreOptions>()({
+    defineImplementation<Omit<LocalBlobStoreOptions, "access">>()({
       contract: "blob/store",
       factory: "localBlobStore",
       from: "@absolutejs/blob/local",
@@ -39,7 +39,7 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
       }),
       title: "This machine (good for development)",
       wiring: {
-        code: "localBlobStore(${settings})",
+        code: "localBlobStore({...${settings},access:'infrastructure'})",
         imports: [
           { from: "@absolutejs/blob/local", names: ["localBlobStore"] },
         ],
@@ -106,7 +106,7 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
       title: "Cloud storage (AWS S3, Cloudflare R2, Backblaze B2, MinIO)",
       wiring: {
         code: [
-          "awsS3BlobStore({",
+          "awsS3BlobStore({access:'infrastructure',",
           "\tbucket: ${settings.bucket},",
           "\tclient: new S3Client({",
           "\t\tcredentials: {",
@@ -157,7 +157,7 @@ export const manifest = defineManifest<Record<never, never>, BlobStore>()({
         ),
       }),
       wiring: {
-        code: "uploadThingBlobStore(${settings})",
+        code: "uploadThingBlobStore({...${settings},access:'infrastructure'})",
         imports: [
           {
             from: "@absolutejs/blob/uploadthing",

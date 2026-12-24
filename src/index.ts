@@ -276,7 +276,12 @@ export const validateKey = (key: string): void => {
   }
   // Path traversal: ".." as a segment.
   for (const segment of key.split("/")) {
-    if (segment === ".." || segment === ".") {
+    if (
+      !segment ||
+      segment.includes("\\") ||
+      segment === ".." ||
+      segment === "."
+    ) {
       throw new BlobError(
         `blob key cannot contain "." or ".." segments (got "${key}")`,
         "INVALID_KEY",

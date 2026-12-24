@@ -36,6 +36,7 @@ const named = (name: string, extra: object = {}) =>
   Object.assign(new Error(name), { name }, extra);
 const s3 = (client: Partial<S3ClientLike>) =>
   s3BlobStore({
+    access: "fixture",
     bucket: "customer-bucket",
     client: {
       deleteObject: async () => ({}),
@@ -138,7 +139,7 @@ describe("blob health checks", () => {
 
   test("a missing file and a caller's mistakes don't count", async () => {
     const root = `/tmp/absolutejs-blob-health-${crypto.randomUUID()}`;
-    const store = localBlobStore({ root });
+    const store = localBlobStore({ access: "fixture", root });
     expect(await store.get("missing")).toBeNull();
     await quietly(5, () => store.put("../x", "x"));
     await quietly(5, () => store.put("big", "xxxx", { maxBytes: 2 }));
@@ -151,7 +152,7 @@ describe("blob health checks", () => {
 
   test("an uploader who hangs up doesn't count against the store", async () => {
     const root = `/tmp/absolutejs-blob-health-${crypto.randomUUID()}`;
-    const store = localBlobStore({ root });
+    const store = localBlobStore({ access: "fixture", root });
     const broken = () =>
       new ReadableStream<Uint8Array>({
         pull: () => {
@@ -173,7 +174,7 @@ describe("blob health checks", () => {
 
   test("streams pass through whole, and one that breaks off counts", async () => {
     const root = `/tmp/absolutejs-blob-health-${crypto.randomUUID()}`;
-    const store = localBlobStore({ root });
+    const store = localBlobStore({ access: "fixture", root });
     const bytes = crypto.getRandomValues(new Uint8Array(60_000));
     await store.put("a", new Blob([bytes]).stream());
     const stream = await store.getStream("a");
@@ -227,6 +228,7 @@ describe("blob health checks", () => {
 
   test("UploadThing's refusals are understood", async () => {
     const store = uploadThingBlobStore({
+      access: "fixture",
       api: {
         deleteFiles: async () => ({ deletedCount: 0, success: false }),
         generateSignedURL: failWith(new Error("down")),
@@ -266,7 +268,7 @@ describe("blob health checks", () => {
 
   test("the disk check reads the tightest directory", async () => {
     expect((await run("blob_disk")).message).toContain("No files are stored");
-    localBlobStore({ root: "/tmp/not-created-yet/blobs" });
+    localBlobStore({ access: "fixture", root: "/tmp/not-created-yet/blobs" });
     expect((await run("blob_disk")).observed?.freeBytes).toBeGreaterThan(0);
 
     const GIB = 1024 ** 3;

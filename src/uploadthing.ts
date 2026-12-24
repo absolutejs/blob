@@ -1,3 +1,4 @@
+import { requireRaw, checkedRange } from "./raw";
 import { UTApi, UTFile } from "uploadthing/server";
 import {
   BlobError,
@@ -56,6 +57,7 @@ export type UploadThingClient = {
 };
 
 export type UploadThingBlobStoreOptions = {
+  access: "infrastructure" | "fixture";
   api?: UploadThingClient;
   /** Explicit ACL; requires UploadThing app ACL overrides to be enabled. */
   acl?: "private" | "public-read";
@@ -70,20 +72,35 @@ const objectFor = (file: UploadThingFile): BlobObject => ({
 });
 
 export const uploadThingBlobStore = (
-  options: UploadThingBlobStoreOptions = {},
+  options: UploadThingBlobStoreOptions,
 ): BlobStore => {
+  requireRaw(options.access);
   const api =
     options.api ??
     (new UTApi({
       defaultKeyType: "customId",
       ...(options.token ? { token: options.token } : {}),
     }) as UploadThingClient);
+  function url(value: string) {
+    const u = new URL(value);
+    if (
+      u.protocol !== "https:" ||
+      u.username ||
+      u.password ||
+      u.port ||
+      (options.access !== "fixture" && !u.hostname.endsWith(".ufs.sh"))
+    )
+      throw new BlobError("Invalid file host", "PROVIDER_ERROR");
+    return u.href;
+  }
   const list = async (listOptions: ListOptions = {}) => {
     const offset = listOptions.cursor ? Number(listOptions.cursor) : 0;
     if (!Number.isSafeInteger(offset) || offset < 0)
       throw new BlobError("invalid UploadThing cursor", "INVALID_KEY");
     const limit = listOptions.limit ?? DEFAULT_LIST_LIMIT;
     const page = await api.listFiles({ limit, offset });
+    if (page.hasMore && !page.files.length)
+      throw new BlobError("Invalid provider page", "PROVIDER_ERROR");
     const objects = page.files
       .filter(
         (file) =>
@@ -127,7 +144,7 @@ export const uploadThingBlobStore = (
     get: async (key) => {
       validateKey(key);
       const { ufsUrl } = await api.generateSignedURL(key);
-      const response = await fetch(ufsUrl);
+      const response = await fetch(url(ufsUrl), { redirect: "error" });
       if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok)
         throw new BlobError("UploadThing download failed", "PROVIDER_ERROR", {
@@ -141,10 +158,13 @@ export const uploadThingBlobStore = (
       const { ufsUrl } = await api.generateSignedURL(key);
       const range = streamOptions?.range;
       const response = await fetch(
-        ufsUrl,
+        url(ufsUrl),
         range
-          ? { headers: { range: `bytes=${range.start}-${range.end}` } }
-          : undefined,
+          ? {
+              redirect: "error",
+              headers: { range: `bytes=${range.start}-${range.end}` },
+            }
+          : { redirect: "error" },
       );
       if (response.status === HTTP_NOT_FOUND) return null;
       if (!response.ok || !response.body)
@@ -157,7 +177,13 @@ export const uploadThingBlobStore = (
           "UNSUPPORTED",
         );
 
-      return response.body;
+      return range
+        ? checkedRange(
+            response.body,
+            range,
+            response.headers.get("Content-Range"),
+          )
+        : response.body;
     },
     head,
     list,
@@ -172,7 +198,7 @@ export const uploadThingBlobStore = (
         expiresIn: presignOptions.ttlSeconds,
       });
 
-      return ufsUrl;
+      return url(ufsUrl);
     },
     put: async (key, body, putOptions: PutOptions = {}) => {
       validateKey(key);
@@ -203,11 +229,18 @@ export const uploadThingBlobStore = (
             : "inline",
         },
       );
-      if (!result.data)
+      if (
+        !result.data ||
+        result.error ||
+        result.data.customId !== key ||
+        result.data.size !== bytes.length ||
+        !result.data.key
+      )
         throw new BlobError(
-          result.error?.message ?? "UploadThing upload failed",
+          result.error?.message === "Invalid token"
+            ? "Invalid token"
+            : "UploadThing upload failed",
           "PROVIDER_ERROR",
-          { cause: result.error },
         );
 
       return {
