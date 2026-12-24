@@ -1,3 +1,4 @@
+import { requireRaw } from "./raw";
 /**
  * @absolutejs/blob/local — filesystem adapter implementing
  * {@link BlobStore}.
@@ -49,6 +50,7 @@ import {
 import { recordLocalBlobRoot, watchBlobStore } from "./healthLog";
 
 export type LocalBlobStoreOptions = {
+  access: "infrastructure" | "fixture";
   /** Root directory blobs are stored under. Created if missing. */
   root: string;
   /**
@@ -70,6 +72,8 @@ const META_SUFFIX = ".meta.json";
 const join_ = (root: string, key: string): string => {
   // We've already validated the key — splitting on '/' to use as path
   // segments is safe.
+  if (key.endsWith(META_SUFFIX) || /\.tmp\.\d+\.[a-z0-9]+$/.test(key))
+    throw new BlobError("Reserved filename", "INVALID_KEY");
   return join(root, ...key.split("/"));
 };
 
@@ -124,6 +128,7 @@ const collectBlobObject = async (
  * root on first write — no need to pre-create it.
  */
 export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
+  requireRaw(options.access);
   const mode = options.mode ?? 0o600;
   let rootEnsured = false;
   recordLocalBlobRoot(options.root);
@@ -190,6 +195,7 @@ export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
         hash.update(bytes);
         await writeFile(tempPath, bytes, { mode, signal: putOptions.signal });
       }
+      putOptions.signal?.throwIfAborted();
       await rename(tempPath, bodyPath);
     } catch (error) {
       await unlink(tempPath).catch(() => undefined);
@@ -209,8 +215,12 @@ export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
     if (putOptions.metadata !== undefined) {
       meta.metadata = putOptions.metadata;
     }
-    if (Object.keys(meta).length > 0) {
-      await writeMeta(bodyPath, meta, mode);
+    {
+      if (Object.keys(meta).length) await writeMeta(bodyPath, meta, mode);
+      else
+        await unlink(bodyPath + META_SUFFIX).catch((e) => {
+          if (e.code !== "ENOENT") throw e;
+        });
     }
 
     const stored: BlobObject = {
@@ -281,6 +291,8 @@ export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
   const list = async (listOptions: ListOptions = {}): Promise<ListResult> => {
     await ensureRoot();
     const limit = listOptions.limit ?? 1000;
+    if (!Number.isSafeInteger(limit) || limit < 1)
+      throw new BlobError("Invalid limit", "INVALID_KEY");
     const allKeys: string[] = [];
     // Recursive walk. Skip .meta.json companions and temp files.
     const walk = async (dir: string): Promise<void> => {
@@ -297,7 +309,7 @@ export const localBlobStore = (options: LocalBlobStoreOptions): BlobStore => {
           await walk(path);
         } else if (entry.isFile()) {
           if (entry.name.endsWith(META_SUFFIX)) continue;
-          if (entry.name.includes(".tmp.")) continue;
+          if (/\.tmp\.\d+\.[a-z0-9]+$/.test(entry.name)) continue;
           const key = relative(options.root, path).split(sep).join("/");
           allKeys.push(key);
         }

@@ -64,11 +64,12 @@ test("every storage recipe imports the advertised factory and matches its runtim
   }
   const exportsByPath = new Map<string, object>([
     ["./local", await import("../src/local")],
+    ["./managed", await import("../src/managed")],
     ["./s3", await import("../src/s3")],
     ["./aws-s3", await import("../src/aws-s3")],
     ["./uploadthing", await import("../src/uploadthing")],
   ]);
-  expect(rules).toHaveLength(4);
+  expect(rules).toHaveLength(5);
   for (const rule of rules) {
     for (const helper of rule.peerHelpers ?? [])
       expect(typeof Reflect.get(exportsByPath.get(rule.path)!, helper)).toBe(

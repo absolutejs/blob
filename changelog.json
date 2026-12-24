@@ -5,6 +5,30 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"summary": "Require explicit raw access and add revisioned managed storage with reservations, pinned versions and verified cleanup.",
+					"symbols": [
+						"localBlobStore",
+						"s3BlobStore",
+						"awsS3BlobStore",
+						"uploadThingBlobStore",
+						"LocalBlobStoreOptions",
+						"S3GetOutput",
+						"S3BlobStoreOptions",
+						"UploadThingBlobStoreOptions"
+					],
+					"migration": {
+						"manual": true,
+						"instruction": "Move live access to managedBlobStore after reviewed offline cutover. Mark raw stores as infrastructure or fixture. See README."
+					}
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.10.0"
+		},
+		{
+			"changes": [
+				{
 					"detail": "The optional `@absolutejs/health` peer now accepts 0.7 (`>=0.6.0 <0.8.0`), so apps on the current health release no longer get a peer warning. The health checks are tested against 0.7.0.",
 					"kind": "changed",
 					"summary": "Works with @absolutejs/health 0.7"

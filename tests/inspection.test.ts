@@ -27,7 +27,7 @@ describe("blob inspection", () => {
 
   test("inspects a bounded private object through the shared store contract", async () => {
     const root = `/tmp/absolutejs-blob-inspection-${crypto.randomUUID()}`;
-    const store = localBlobStore({ root });
+    const store = localBlobStore({ access: "fixture", root });
     await store.put("quarantine/case.txt", "safe evidence", {
       contentType: "text/plain",
     });
@@ -188,6 +188,7 @@ test("early clean verdict and declared size mismatch fail closed", async () => {
 
 test("queue processor skips stale jobs and throws after committing unavailable verdict", async () => {
   const store = localBlobStore({
+    access: "fixture",
     root: `/tmp/blob-processor-${crypto.randomUUID()}`,
   });
   await store.put("a", "test");
@@ -214,11 +215,29 @@ test("queue processor skips stale jobs and throws after committing unavailable v
   await store.delete("a");
 });
 
-test('cancelled job cannot commit a clean result', async () => {
- const store = localBlobStore({root:`/tmp/blob-cancel-${crypto.randomUUID()}`});
- await store.put('a','test');
- const controller = new AbortController();
- const processor=createBlobInspectionProcessor({store,load:async()=>({key:'a',filename:'a'}),inspector:{description:'fixture',inspect:async()=>{controller.abort();return {scanner:'fixture',verdict:'clean'};}},commit:async(_job,result)=>{expect(result.verdict).toBe('unavailable');}});
- await expect(processor({resourceId:'a',revision:'1'},controller.signal)).rejects.toBeInstanceOf(BlobInspectionUnavailableError);
- await store.delete('a');
+test("cancelled job cannot commit a clean result", async () => {
+  const store = localBlobStore({
+    access: "fixture",
+    root: `/tmp/blob-cancel-${crypto.randomUUID()}`,
+  });
+  await store.put("a", "test");
+  const controller = new AbortController();
+  const processor = createBlobInspectionProcessor({
+    store,
+    load: async () => ({ key: "a", filename: "a" }),
+    inspector: {
+      description: "fixture",
+      inspect: async () => {
+        controller.abort();
+        return { scanner: "fixture", verdict: "clean" };
+      },
+    },
+    commit: async (_job, result) => {
+      expect(result.verdict).toBe("unavailable");
+    },
+  });
+  await expect(
+    processor({ resourceId: "a", revision: "1" }, controller.signal),
+  ).rejects.toBeInstanceOf(BlobInspectionUnavailableError);
+  await store.delete("a");
 });

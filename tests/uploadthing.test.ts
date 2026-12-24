@@ -42,7 +42,7 @@ describe("uploadThingBlobStore", () => {
         };
       },
     };
-    const store = uploadThingBlobStore({ api });
+    const store = uploadThingBlobStore({ access: "fixture", api });
 
     expect(
       await store.put("projects/one/image.png", new Uint8Array([1, 2, 3]), {
@@ -88,7 +88,11 @@ test("private ACL is explicit, oversized streams stop before provider upload, an
     listFiles: async () => ({ files: [], hasMore: false }),
     generateSignedURL: async () => ({ ufsUrl: "https://example.com" }),
   };
-  const store = uploadThingBlobStore({ api, acl: "private" });
+  const store = uploadThingBlobStore({
+    access: "fixture",
+    api,
+    acl: "private",
+  });
   await store.put("one", new Uint8Array([1]), { maxBytes: 1 });
   const stream = new ReadableStream<Uint8Array>({
     pull(c) {
@@ -113,6 +117,7 @@ describe("byte ranges", () => {
   });
   const rangedStore = () =>
     uploadThingBlobStore({
+      access: "fixture",
       api: {
         generateSignedURL: async () => ({
           ufsUrl: "https://example.com/file",
@@ -138,7 +143,10 @@ describe("byte ranges", () => {
       async (_input: unknown, init?: RequestInit) => {
         headers.push(new Headers(init?.headers).get("range"));
 
-        return new Response("part", { status });
+        return new Response("part", {
+          status,
+          headers: { "Content-Range": "bytes 0-3/10" },
+        });
       },
       { preconnect: originalFetch.preconnect },
     );
@@ -172,6 +180,7 @@ describe("reading a file", () => {
   const readingStore = () => {
     const signed: string[] = [];
     const store = uploadThingBlobStore({
+      access: "fixture",
       api: {
         generateSignedURL: async (key: string) => {
           signed.push(key);

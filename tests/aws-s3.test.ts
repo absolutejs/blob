@@ -24,7 +24,7 @@ describe("awsS3BlobStore", () => {
         region: "us-east-1",
       });
       await client.send(new CreateBucketCommand({ Bucket: bucket }));
-      const store = awsS3BlobStore({ bucket, client });
+      const store = awsS3BlobStore({ access: "fixture", bucket, client });
       const chunk = new Uint8Array(1024 * 1024).fill(42);
       const parts = 12;
       const source = new ReadableStream<Uint8Array>({
