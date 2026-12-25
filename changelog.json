@@ -6,6 +6,7 @@
 			"changes": [
 				{
 					"kind": "added",
+					"symbols": ["managedBlobStore"],
 					"summary": "Inspect exact pin status under live reconciliation permission without creating or releasing pins."
 				}
 			],
