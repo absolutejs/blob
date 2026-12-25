@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Inspect exact pin status under live reconciliation permission without creating or releasing pins."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.10.2"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"symbols": ["managedBlobStore"],
 					"summary": "Pin one exact active version independently from project backup pins."
 				}

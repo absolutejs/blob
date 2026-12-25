@@ -440,6 +440,25 @@ export function managedBlobStore(options: ManagedOptions) {
       ensure(total === v.size && whole.digest("hex") === v.sha256);
       await current();
     },
+    async inspectExactPin(pin: string) {
+      ensure(id(pin));
+      const a = await session();
+      return a.transaction(async (s) => {
+        ensure(s.limits);
+        await a.allow("reconcile", { pin, exact: true });
+        const p = s.pins.find((x) => a.here(x) && x.id === pin);
+        if (!p) return null;
+        ensure(p.exact === true && p.versions.length === 1);
+        const result = {
+          pin,
+          version: p.versions[0]!,
+          digest: p.digest,
+          released: p.closed,
+        };
+        await a.allow("reconcile", { ...result, exact: true });
+        return result;
+      });
+    },
     async pinExact(pin: string, key: string, version: string) {
       ensure(id(pin) && id(version));
       validateKey(key);
