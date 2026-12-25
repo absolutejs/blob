@@ -244,3 +244,5 @@ malware. Non-ZIP formats continue to rely on the engine's format support and lim
 ### Exact version retention
 
 Use pinExact(pin, key, version) for one active file. Authorize the exact file and digest in the pin callback. Retain its immutable receipt and read with the same pin after replacement. Only release after independently confirming all references are retired. Reserve separate pin namespaces for applications and backups. Upgrade all catalog writers before issuing exact pins.
+
+Use inspectExactPin(pin) with live reconcile permission to check an exact pin, version, digest and release status. A missing pin returns null. Never infer successful release from a missing pin.

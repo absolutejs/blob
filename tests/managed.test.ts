@@ -254,6 +254,13 @@ pg("exact pins bind one active file and never become project pins", () =>
     const second = await m.put({ ...w("def"), key: "other" }, "def");
     const pin = await m.pinExact("asset", "file", first.version);
     expect(pin.file).toEqual(first);
+    expect(await m.inspectExactPin("unknown")).toBeNull();
+    expect(await m.inspectExactPin("asset")).toEqual({
+      pin: "asset",
+      version: first.version,
+      digest: pin.digest,
+      released: false,
+    });
     await expect(m.pin("asset")).rejects.toThrow();
     await expect(
       m.pinExact("asset", "other", second.version),
@@ -266,6 +273,7 @@ pg("exact pins bind one active file and never become project pins", () =>
     await expect(m.pinExact("stale", "file", first.version)).rejects.toThrow();
     await expect(m.cleanup(first.version)).rejects.toThrow();
     await m.release("asset", "release", review);
+    expect((await m.inspectExactPin("asset"))?.released).toBe(true);
     await expect(m.pinExact("asset", "file", first.version)).rejects.toThrow();
     await m.cleanup(first.version);
   }),
