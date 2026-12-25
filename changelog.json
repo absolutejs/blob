@@ -5,6 +5,17 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"symbols": ["managedBlobStore"],
+					"summary": "Pin one exact active version independently from project backup pins."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.10.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
 					"summary": "Require explicit raw access and add revisioned managed storage with reservations, pinned versions and verified cleanup.",
 					"symbols": [

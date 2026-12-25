@@ -240,3 +240,7 @@ clean result: 25 MiB cumulative expansion, 1,000 entries, four nested levels, an
 complete streams. Unsupported/malformed ZIPs or exceeded limits produce a blocked
 `Policy.ArchiveLimitsOrInvalid` finding. This is a file policy finding, not proof of
 malware. Non-ZIP formats continue to rely on the engine's format support and limits.
+
+### Exact version retention
+
+Use pinExact(pin, key, version) for one active file. Authorize the exact file and digest in the pin callback. Retain its immutable receipt and read with the same pin after replacement. Only release after independently confirming all references are retired. Reserve separate pin namespaces for applications and backups. Upgrade all catalog writers before issuing exact pins.
