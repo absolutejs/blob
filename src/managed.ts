@@ -34,6 +34,7 @@ type Version = Write &
   };
 type Head = Area & { key: string; revision: number; uid?: string };
 type Pin = Area & {
+  exact?: true;
   id: string;
   digest: string;
   versions: string[];
@@ -439,6 +440,54 @@ export function managedBlobStore(options: ManagedOptions) {
       ensure(total === v.size && whole.digest("hex") === v.sha256);
       await current();
     },
+    async pinExact(pin: string, key: string, version: string) {
+      ensure(id(pin) && id(version));
+      validateKey(key);
+      const a = await session();
+      return a.transaction(async (s) => {
+        ensure(s.limits);
+        const old = s.pins.find((p) => a.here(p) && p.id === pin);
+        const v = s.versions.find(
+          (x) => a.here(x) && x.key === key && x.uid === version,
+        );
+        ensure(
+          v &&
+            (old
+              ? old.exact === true &&
+                !old.closed &&
+                old.versions.length === 1 &&
+                old.versions[0] === version
+              : v.state === "active"),
+        );
+        const file = info(v);
+        const digest = hash(
+          JSON.stringify([
+            "exact",
+            a.area.tenant,
+            a.area.project,
+            a.area.environment,
+            pin,
+            file.key,
+            version,
+            file.revision,
+            file.size,
+            file.sha256,
+          ]),
+        );
+        ensure(!old || old.digest === digest);
+        await a.allow("pin", { pin, exact: true, file, digest });
+        if (!old)
+          s.pins.push({
+            ...a.area,
+            id: pin,
+            exact: true,
+            versions: [version],
+            digest,
+            closed: false,
+          });
+        return { pin, digest, file };
+      });
+    },
     async pin(pin: string) {
       ensure(id(pin));
       const a = await session();
@@ -446,7 +495,7 @@ export function managedBlobStore(options: ManagedOptions) {
         ensure(s.limits);
         await a.allow("pin", { pin });
         const old = s.pins.find((p) => a.here(p) && p.id === pin);
-        ensure(!old?.closed);
+        ensure(!old?.closed && !old?.exact);
         const versions =
           old?.versions ??
           s.versions

@@ -247,3 +247,26 @@ pg("managed streaming, revocation, drift and backend binding", () =>
     expect((await m.usage()).project.bytes).toBe(bytes.length);
   }),
 );
+
+pg("exact pins bind one active file and never become project pins", () =>
+  fixture(async (m) => {
+    const first = await m.put(w("abc"), "abc");
+    const second = await m.put({ ...w("def"), key: "other" }, "def");
+    const pin = await m.pinExact("asset", "file", first.version);
+    expect(pin.file).toEqual(first);
+    await expect(m.pin("asset")).rejects.toThrow();
+    await expect(
+      m.pinExact("asset", "other", second.version),
+    ).rejects.toThrow();
+    await expect(
+      Array.fromAsync(m.read("other", second.version, "asset")),
+    ).rejects.toThrow();
+    await m.remove("file", 1);
+    expect(await m.pinExact("asset", "file", first.version)).toEqual(pin);
+    await expect(m.pinExact("stale", "file", first.version)).rejects.toThrow();
+    await expect(m.cleanup(first.version)).rejects.toThrow();
+    await m.release("asset", "release", review);
+    await expect(m.pinExact("asset", "file", first.version)).rejects.toThrow();
+    await m.cleanup(first.version);
+  }),
+);
