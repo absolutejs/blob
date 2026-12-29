@@ -6,8 +6,20 @@
 			"changes": [
 				{
 					"kind": "added",
-					"symbols": ["managedBlobStore"],
-					"summary": "Inspect exact pin status under live reconciliation permission without creating or releasing pins."
+					"summary": "Ship offline blob diagnostics through the ./diagnostics export for Doctor 0.147.0 and later."
+				}
+			],
+			"date": "2026-12-29",
+			"version": "0.10.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
+					"summary": "Inspect exact pin status under live reconciliation permission without creating or releasing pins.",
+					"symbols": [
+						"managedBlobStore"
+					]
 				}
 			],
 			"date": "2026-12-24",
@@ -17,8 +29,10 @@
 			"changes": [
 				{
 					"kind": "added",
-					"symbols": ["managedBlobStore"],
-					"summary": "Pin one exact active version independently from project backup pins."
+					"summary": "Pin one exact active version independently from project backup pins.",
+					"symbols": [
+						"managedBlobStore"
+					]
 				}
 			],
 			"date": "2026-12-24",
@@ -28,6 +42,10 @@
 			"changes": [
 				{
 					"kind": "breaking",
+					"migration": {
+						"instruction": "Move live access to managedBlobStore after reviewed offline cutover. Mark raw stores as infrastructure or fixture. See README.",
+						"manual": true
+					},
 					"summary": "Require explicit raw access and add revisioned managed storage with reservations, pinned versions and verified cleanup.",
 					"symbols": [
 						"localBlobStore",
@@ -38,11 +56,7 @@
 						"S3GetOutput",
 						"S3BlobStoreOptions",
 						"UploadThingBlobStoreOptions"
-					],
-					"migration": {
-						"manual": true,
-						"instruction": "Move live access to managedBlobStore after reviewed offline cutover. Mark raw stores as infrastructure or fixture. See README."
-					}
+					]
 				}
 			],
 			"date": "2026-12-24",
