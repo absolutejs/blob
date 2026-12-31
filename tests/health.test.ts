@@ -131,8 +131,8 @@ describe("blob health checks", () => {
       named("NoSuchBucket", { $metadata: { httpStatusCode: 404 } }),
     );
     const store = s3({ deleteObject: missing, getObject: missing });
-    expect(store.get("a")).rejects.toThrow("NoSuchBucket");
-    expect(store.delete("a")).rejects.toThrow("NoSuchBucket");
+    await expect(store.get("a")).rejects.toThrow("NoSuchBucket");
+    await expect(store.delete("a")).rejects.toThrow("NoSuchBucket");
     await quietly(1, () => store.get("a"));
     expect((await run("blob_reads")).status).toBe("fail");
   });
